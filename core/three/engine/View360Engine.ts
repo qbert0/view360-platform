@@ -8,11 +8,12 @@
  */
 
 import * as THREE from 'three';
+import { panoramaOrientation } from './panoramaOrientation';
 import { EventBus } from './EventBus';
 import { CameraController, type CameraConfig } from './CameraController';
 import { PanoSphere, type Ktx2BenchmarkResult, type PanoSphereConfig, type TransitionStyle } from './PanoSphere';
 import { PluginBase } from '../plugins/PluginBase';
-import type { TourScene } from '#view360/types/tour';
+import type { TourScene, PanoramaTilt } from '#view360/types/tour';
 
 export interface View360EngineOptions {
   container: HTMLElement;
@@ -205,8 +206,7 @@ export class View360Engine {
     // prevents a visible upright frame followed by a late roll correction.
     const panoramaApplied = await this.pano.setImmediate(
       initialPanorama,
-      scene.panoramaRotation ?? 0,
-      scene.panoramaRoll ?? 0,
+      panoramaOrientation(scene),
     );
     if (!panoramaApplied) return;
 
@@ -224,8 +224,7 @@ export class View360Engine {
       // instead of waiting 2.5 seconds for the animation to finish.
       this.pano.setMultiResolution(
         this.enableTiling ? (scene.multiRes ?? null) : null,
-        scene.panoramaRotation ?? 0,
-        scene.panoramaRoll ?? 0,
+        panoramaOrientation(scene),
       );
 
       if (this.introDelay > 0) {
@@ -278,8 +277,7 @@ export class View360Engine {
 
       this.pano.setMultiResolution(
         this.enableTiling ? (scene.multiRes ?? null) : null,
-        scene.panoramaRotation ?? 0,
-        scene.panoramaRoll ?? 0,
+        panoramaOrientation(scene),
       );
     }
 
@@ -295,7 +293,7 @@ export class View360Engine {
   setSceneRotation(rotation: number): void {
     const normalized = Number.isFinite(rotation) ? rotation : 0;
     if (this.currentScene) this.currentScene.panoramaRotation = normalized;
-    this.pano.setRotation(normalized);
+    this.refreshSceneOrientation();
     this.bus.emit('scene:rotation', { rotation: normalized });
   }
 
@@ -304,10 +302,34 @@ export class View360Engine {
    * keeps camera controls level and lets the correction exist before a newly
    * loaded texture becomes visible.
    */
+  setSceneTilt(tilt: PanoramaTilt): void {
+    if (!this.currentScene) return;
+    this.currentScene.panoramaTilt = tilt;
+    this.refreshSceneOrientation();
+  }
+
+  private refreshSceneOrientation(): void {
+    if (!this.currentScene) return;
+    const orientation = panoramaOrientation(this.currentScene);
+    this.pano.setOrientation(orientation);
+    this.bus.emit('scene:orientation', { orientation });
+  }
+
+  setScenePitch(pitch: number): void {
+    const normalized = Number.isFinite(pitch) ? pitch : 0;
+    if (!this.currentScene) return;
+    delete this.currentScene.panoramaTilt;
+    this.currentScene.panoramaPitch = normalized;
+    this.refreshSceneOrientation();
+    this.bus.emit('scene:pitch', { pitch: normalized });
+  }
+
   setSceneRoll(roll: number): void {
     const normalized = Number.isFinite(roll) ? roll : 0;
-    if (this.currentScene) this.currentScene.panoramaRoll = normalized;
-    this.pano.setRoll(normalized);
+    if (!this.currentScene) return;
+    delete this.currentScene.panoramaTilt;
+    this.currentScene.panoramaRoll = normalized;
+    this.refreshSceneOrientation();
     this.bus.emit('scene:roll', { roll: normalized });
   }
 
@@ -385,7 +407,7 @@ export class View360Engine {
       const warpFov = baseFov + Math.sin(p * Math.PI) * 20;
       this.camera.camera.fov = warpFov;
       this.camera.camera.updateProjectionMatrix();
-    }, scene.panoramaRotation ?? 0, scene.panoramaRoll ?? 0);
+    }, panoramaOrientation(scene));
 
     // Reset camera position after transition. Crossfade keeps the viewer's
     // current direction so there is no camera jump when the new image appears.
@@ -397,8 +419,7 @@ export class View360Engine {
     this.currentScene = scene;
     this.pano.setMultiResolution(
       this.enableTiling ? (scene.multiRes ?? null) : null,
-      scene.panoramaRotation ?? 0,
-      scene.panoramaRoll ?? 0,
+      panoramaOrientation(scene),
     );
     this.isTransitioning = false;
 

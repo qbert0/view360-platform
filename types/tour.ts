@@ -222,6 +222,8 @@ export function resolveMarkerView(marker: TourMarker, mobile: boolean): TourMark
 }
 
 
+export type PanoramaTilt = [number, number, number, number];
+
 /** A single 360° scene within a tour */
 export interface TourScene {
   id: string;
@@ -282,6 +284,10 @@ export interface TourScene {
    * Use this to straighten tilted 360° photos. Positive = clockwise.
    */
   panoramaRoll?: number;
+  /** Front/back horizon correction in radians, independent of camera aim. */
+  panoramaPitch?: number;
+  /** Accumulated local orientation relative to panoramaRotation (x, y, z, w). */
+  panoramaTilt?: PanoramaTilt;
   /** Panorama brightness multiplier. 1 = original, recommended range 0.6–1.6. */
   brightness?: number;
   /** Soft highlight roll-off. 0 = original, 1 = strongest compression. */

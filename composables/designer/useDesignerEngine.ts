@@ -11,6 +11,8 @@
  */
 
 import { ref, shallowRef, readonly, computed, onBeforeUnmount } from 'vue';
+import { Vector3 } from 'three';
+import { panoramaOrientation, viewTiltGesture } from '#view360/core/three/engine/panoramaOrientation';
 import { View360Engine } from '#view360/core/three/engine/View360Engine';
 import { MarkerPlugin } from '#view360/core/three/plugins/MarkerPlugin';
 import { AreaHighlightPlugin } from '#view360/core/three/plugins/AreaHighlightPlugin';
@@ -310,12 +312,13 @@ export function useDesignerEngine() {
     const rect = canvas.getBoundingClientRect();
     const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
     const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
-    import('three').then(({ Raycaster, Vector2, Vector3 }) => {
+    import('three').then(({ Raycaster, Vector2 }) => {
       if (!isDrawingArea.value && !areaPointTargetId.value) return;
       const raycaster = new Raycaster();
       raycaster.setFromCamera(new Vector2(ndcX, ndcY), e.camera.camera);
       const direction = raycaster.ray.direction.clone().normalize();
-      direction.applyAxisAngle(new Vector3(0, 1, 0), -(currentScene.value?.panoramaRotation ?? 0));
+      if (!currentScene.value) return;
+      direction.applyQuaternion(panoramaOrientation(currentScene.value).invert());
       const point = {
         yaw: Math.atan2(-direction.x, -direction.z),
         pitch: Math.asin(THREEClamp(direction.y)),
@@ -340,7 +343,7 @@ export function useDesignerEngine() {
     const draft: AreaHighlight[] = areaDraftPoints.value.length
       ? [{ id: '__draft__', points: areaDraftPoints.value, color: '#22c55e', outlineColor: '#ffffff', opacity: 0.34 }]
       : [];
-    plugin.setAreas([...areas, ...draft], currentScene.value?.panoramaRotation ?? 0);
+    plugin.setAreas([...areas, ...draft]);
   }
 
   /**
@@ -358,14 +361,15 @@ export function useDesignerEngine() {
 
     // Use THREE Raycaster via engine camera
     // Import dynamically to avoid polluting Vue composable with THREE
-    import('three').then(({ Raycaster, Vector2, Vector3 }) => {
+    import('three').then(({ Raycaster, Vector2 }) => {
       const raycaster = new Raycaster();
       const mouse = new Vector2(ndcX, ndcY);
       raycaster.setFromCamera(mouse, e.camera.camera);
 
       // Intersect with a virtual sphere at radius 520
       const dir = raycaster.ray.direction.clone().normalize();
-      dir.applyAxisAngle(new Vector3(0, 1, 0), -(currentScene.value?.panoramaRotation ?? 0));
+      if (!currentScene.value) return;
+      dir.applyQuaternion(panoramaOrientation(currentScene.value).invert());
       const yaw = Math.atan2(-dir.x, -dir.z);
       const pitch = Math.asin(dir.y);
 
@@ -413,9 +417,18 @@ export function useDesignerEngine() {
     engine.value.setSceneRotation(value);
   }
 
-  function setRoll(value: number): void {
-    if (!engine.value) return;
-    engine.value.setSceneRoll(value);
+  function beginViewTilt(scene: TourScene) {
+    const e = engine.value;
+    if (!e || isLoading.value || currentScene.value?.id !== scene.id) return;
+    const axis = e.camera.camera.getWorldDirection(new Vector3());
+    const tiltAt = viewTiltGesture(scene, axis);
+    return (radians: number) => {
+      if (engine.value !== e || isLoading.value || currentScene.value?.id !== scene.id) return false;
+      const tilt = tiltAt(radians);
+      e.setSceneTilt(tilt);
+      scene.panoramaTilt = tilt;
+      return true;
+    };
   }
 
   function setInteractionMode(mode: 'camera' | 'panorama'): void {
@@ -494,7 +507,7 @@ export function useDesignerEngine() {
     setBrightness,
     setHighlightCompression,
     setPanoramaRotation,
-    setRoll,
+    beginViewTilt,
     setInteractionMode,
     destroyEngine,
   };

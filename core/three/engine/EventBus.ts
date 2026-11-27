@@ -5,6 +5,7 @@
  * ─────────────────────────────────────────────────────────────────
  */
 
+import type { Quaternion } from 'three';
 import type { TourScene, TourMarker, MapMarkerData } from '#view360/types/tour';
 import type { MapConfig, MapNode } from '#view360/core/three/map/IMapStrategy';
 
@@ -21,9 +22,11 @@ export interface EngineEventMap {
   /** Scene fully loaded (texture on GPU, markers ready) */
   'scene:loaded': { scene: TourScene };
   /** Panorama-local world transform changed; all spatial plugins follow it. */
+  'scene:orientation': { orientation: Quaternion };
   'scene:rotation': { rotation: number };
   /** Panorama roll correction changed; spatial plugins follow the image. */
   'scene:roll': { roll: number };
+  'scene:pitch': { pitch: number };
   /** Scene transition started */
   'scene:transition:start': { from: TourScene | null; to: TourScene };
   /** Scene transition completed */

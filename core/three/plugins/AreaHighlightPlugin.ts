@@ -1,3 +1,4 @@
+import { panoramaOrientation } from '../engine/panoramaOrientation';
 import * as THREE from 'three';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
@@ -40,8 +41,7 @@ export class AreaHighlightPlugin extends PluginBase {
   private readonly root = new THREE.Group();
   private readonly visuals: AreaVisual[] = [];
   private readonly preview: boolean;
-  private unsubscribeRotation?: () => void;
-  private unsubscribeRoll?: () => void;
+  private unsubscribeOrientation?: () => void;
   private readonly pointer = new THREE.Vector2();
   private readonly raycaster = new THREE.Raycaster();
   private currentAreas: AreaHighlight[] = [];
@@ -60,12 +60,8 @@ export class AreaHighlightPlugin extends PluginBase {
     // underneath them, even though both layers use transparent materials.
     this.root.renderOrder = HIGHLIGHT_RENDER_ORDER;
     this.ctx.scene.add(this.root);
-    this.unsubscribeRotation = this.ctx.bus.on('scene:rotation', ({ rotation }) => {
-      this.root.rotation.y = rotation;
-      this.root.updateMatrixWorld(true);
-    });
-    this.unsubscribeRoll = this.ctx.bus.on('scene:roll', ({ roll }) => {
-      this.root.rotation.z = -roll;
+    this.unsubscribeOrientation = this.ctx.bus.on('scene:orientation', ({ orientation }) => {
+      this.root.quaternion.copy(orientation);
       this.root.updateMatrixWorld(true);
     });
     if (this.preview) this.bindVertexDragging();
@@ -76,16 +72,16 @@ export class AreaHighlightPlugin extends PluginBase {
   }
 
   override onSceneReady(scene: TourScene): void {
-    this.setAreas(scene.areaHighlights ?? [], scene.panoramaRotation ?? 0);
-    this.root.rotation.z = -(scene.panoramaRoll ?? 0);
+    this.setAreas(scene.areaHighlights ?? []);
+    this.root.quaternion.copy(panoramaOrientation(scene));
     this.root.updateMatrixWorld(true);
   }
 
   /** Replace current areas; used by the designer while vertices are drawn. */
-  setAreas(areas: AreaHighlight[], panoramaRotation = this.root.rotation.y): void {
+  setAreas(areas: AreaHighlight[], panoramaRotation?: number): void {
     this.currentAreas = areas;
     this.clear();
-    this.root.rotation.y = panoramaRotation;
+    if (panoramaRotation !== undefined) this.root.rotation.y = panoramaRotation;
     for (const area of areas) {
       const visual = this.createArea(area);
       if (!visual) continue;
@@ -102,7 +98,7 @@ export class AreaHighlightPlugin extends PluginBase {
 
   selectPoint(areaId: string | null, pointIndex: number | null): void {
     this.selectedPoint = areaId !== null && pointIndex !== null ? { areaId, pointIndex } : null;
-    if (this.currentAreas.length) this.setAreas(this.currentAreas, this.root.rotation.y);
+    if (this.currentAreas.length) this.setAreas(this.currentAreas);
   }
 
   protected override onUpdate(delta: number): void {
@@ -148,8 +144,7 @@ export class AreaHighlightPlugin extends PluginBase {
   }
 
   protected override onDestroy(): void {
-    this.unsubscribeRotation?.();
-    this.unsubscribeRoll?.();
+    this.unsubscribeOrientation?.();
     this.pointerCleanups.forEach(cleanup => cleanup());
     this.pointerCleanups = [];
     this.clear();
@@ -390,9 +385,8 @@ export class AreaHighlightPlugin extends PluginBase {
       if (!area || !point) return;
       point.yaw = yaw;
       point.pitch = pitch;
-      const rotation = this.root.rotation.y;
       const drag = { ...this.draggingVertex };
-      this.setAreas(this.currentAreas, rotation);
+      this.setAreas(this.currentAreas);
       this.ctx.bus.emit('area:point-moved', {
         areaId: drag.areaId,
         pointIndex: drag.pointIndex,

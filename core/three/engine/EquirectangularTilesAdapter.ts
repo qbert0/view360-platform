@@ -117,7 +117,7 @@ export class EquirectangularTilesAdapter implements PanoramaAdapter {
   private readonly onContextRestored = () => {
     const config = this.config;
     if (!config) return;
-    this.configure(config, this.group.rotation.y, -this.group.rotation.z);
+    this.configure(config, this.group.quaternion);
   };
 
   get diagnostics(): PanoramaAdapterDiagnostics {
@@ -151,7 +151,7 @@ export class EquirectangularTilesAdapter implements PanoramaAdapter {
     renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored);
   }
 
-  configure(config: MultiResolutionPanorama | null, rotation: number, roll = 0): void {
+  configure(config: MultiResolutionPanorama | null, rotation: number | THREE.Quaternion, roll = 0, pitch = 0): void {
     this.generation++;
     this.cancelAllJobs();
     this.clearRecords();
@@ -166,16 +166,26 @@ export class EquirectangularTilesAdapter implements PanoramaAdapter {
       : null;
     this.currentLevel = 0;
     this.lastSelectionAt = -Infinity;
-    this.group.rotation.y = rotation;
-    // Keep the stored value compatible with the former camera-roll correction:
-    // rotating the world uses the opposite sign to rotating the camera.
-    this.group.rotation.z = -roll;
+    if (typeof rotation === 'number') this.group.rotation.set(pitch, rotation, -roll);
+    else this.group.quaternion.copy(rotation);
     this.group.visible = Boolean(this.config);
     this.group.updateMatrixWorld(true);
   }
 
+  setOrientation(q: THREE.Quaternion): void {
+    this.group.quaternion.copy(q);
+    this.group.updateMatrixWorld(true);
+    this.lastSelectionAt = -Infinity;
+  }
+
   setRotation(rotation: number): void {
     this.group.rotation.y = rotation;
+    this.group.updateMatrixWorld(true);
+    this.lastSelectionAt = -Infinity;
+  }
+
+  setPitch(pitch: number): void {
+    this.group.rotation.x = pitch;
     this.group.updateMatrixWorld(true);
     this.lastSelectionAt = -Infinity;
   }

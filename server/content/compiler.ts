@@ -93,6 +93,8 @@ function getValidator() {
             },
             panoramaRotation: { type: 'number', default: 0 },
             panoramaRoll: { type: 'number', minimum: -0.7854, maximum: 0.7854, default: 0 },
+            panoramaTilt: { type: 'array', minItems: 4, maxItems: 4, items: { type: 'number', minimum: -1, maximum: 1 } },
+            panoramaPitch: { type: 'number', minimum: -0.7854, maximum: 0.7854, default: 0 },
             brightness:   { type: 'number', minimum: 0.5, maximum: 2, default: 1.25 },
             highlightCompression: { type: 'number', minimum: 0, maximum: 1, default: 0 },
             coordinates:  {
@@ -202,6 +204,8 @@ export function compileTour(raw: unknown): CompileResult {
       mobileView: s.mobileView,
       panoramaRotation: s.panoramaRotation ?? 0,
       panoramaRoll: s.panoramaRoll ?? 0,
+      ...(s.panoramaTilt && { panoramaTilt: s.panoramaTilt }),
+      panoramaPitch: s.panoramaPitch ?? 0,
       brightness:   s.brightness ?? 1.25,
       highlightCompression: s.highlightCompression ?? 0,
       coordinates:  s.coordinates,

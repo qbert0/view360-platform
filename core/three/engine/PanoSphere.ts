@@ -236,6 +236,11 @@ export class PanoSphere {
     this.panoramaAdapter.setHighlightCompression(compression);
   }
 
+  setOrientation(q: THREE.Quaternion): void {
+    this.sphereA.quaternion.copy(q);
+    this.panoramaAdapter.setOrientation(q);
+  }
+
   /** Rotate the active panorama in world space without moving the camera. */
   setRotation(rotation: number): void {
     this.sphereA.rotation.y = rotation;
@@ -247,13 +252,18 @@ export class PanoSphere {
    * This tilts the visible horizon to straighten photos taken at an angle.
    * Positive roll = clockwise rotation from the viewer's perspective.
    */
+  setPitch(pitch: number): void {
+    this.sphereA.rotation.x = pitch;
+    this.panoramaAdapter.setPitch(pitch);
+  }
+
   setRoll(roll: number): void {
     this.sphereA.rotation.z = -roll;
     this.panoramaAdapter.setRoll(roll);
   }
 
-  setMultiResolution(config: MultiResolutionPanorama | null, rotation = 0, roll = 0): void {
-    this.panoramaAdapter.configure(config, rotation, roll);
+  setMultiResolution(config: MultiResolutionPanorama | null, rotation: number | THREE.Quaternion = 0, roll = 0, pitch = 0): void {
+    this.panoramaAdapter.configure(config, rotation, roll, pitch);
   }
 
   updateTiles(camera: THREE.PerspectiveCamera, now?: number): void {
@@ -291,7 +301,7 @@ export class PanoSphere {
   /**
    * Set the panorama instantly (no transition).
    */
-  async setImmediate(url: string, rotation = 0, roll = 0): Promise<boolean> {
+  async setImmediate(url: string, rotation: number | THREE.Quaternion = 0, roll = 0, pitch = 0): Promise<boolean> {
     const generation = ++this.immediateLoadGeneration;
     const tex = await this.preload(url);
     // Rapid scene clicks can complete out of order. A stale request must not
@@ -304,8 +314,8 @@ export class PanoSphere {
     this.sphereA.material.uniforms.map.value     = tex;
     this.sphereA.material.uniforms.opacity.value = 1;
     this.sphereA.position.set(0, 0, 0);
-    this.sphereA.rotation.y = rotation;
-    this.sphereA.rotation.z = -roll;
+    if (typeof rotation === 'number') this.sphereA.rotation.set(pitch, rotation, -roll);
+    else this.sphereA.quaternion.copy(rotation);
     this.sphereB.visible = false;
     // Immediate loads (notably the admin designer) do not need the previous
     // transition texture. Releasing this reference allows the LRU to dispose
@@ -359,8 +369,9 @@ export class PanoSphere {
     style: TransitionStyle = this.defaultTransition,
     direction?: THREE.Vector3,
     onProgress?: (p: number) => void,
-    rotation = 0,
+    rotation: number | THREE.Quaternion = 0,
     roll = 0,
+    pitch = 0,
   ): Promise<void> {
     if (this.isTransitioning) return;
     this.isTransitioning = true;
@@ -368,8 +379,8 @@ export class PanoSphere {
     const newTex = await this.preload(url);
     // The incoming panorama is oriented in world space before it becomes
     // visible, so crossfade never exposes an incorrectly aligned frame.
-    this.sphereB.rotation.y = rotation;
-    this.sphereB.rotation.z = -roll;
+    if (typeof rotation === 'number') this.sphereB.rotation.set(pitch, rotation, -roll);
+    else this.sphereB.quaternion.copy(rotation);
 
     switch (style) {
       case 'forward':
@@ -734,10 +745,7 @@ export class PanoSphere {
     this.sphereA.material.uniforms.map.value     = newTex;
     this.sphereA.material.uniforms.opacity.value = 1;
     this.sphereA.position.set(0, 0, 0);
-    this.sphereA.rotation.y = this.sphereB.rotation.y;
-    this.sphereA.rotation.z = this.sphereB.rotation.z;
-    this.panoramaAdapter.setRotation(this.sphereB.rotation.y);
-    this.panoramaAdapter.setRoll(-this.sphereB.rotation.z);
+    this.setOrientation(this.sphereB.quaternion);
 
     this.sphereB.visible = false;
     this.sphereB.material.uniforms.map.value = PanoSphere.blankTex;

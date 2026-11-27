@@ -47,9 +47,11 @@ export interface PanoramaAdapterDiagnostics {
  */
 export interface PanoramaAdapter {
   readonly diagnostics: PanoramaAdapterDiagnostics;
-  configure(config: MultiResolutionPanorama | null, rotation: number, roll?: number): void;
+  configure(config: MultiResolutionPanorama | null, rotation: number | THREE.Quaternion, roll?: number, pitch?: number): void;
+  setOrientation(q: THREE.Quaternion): void;
   setRotation(rotation: number): void;
   setRoll(roll: number): void;
+  setPitch(pitch: number): void;
   setBrightness(value: number): void;
   setHighlightCompression(value: number): void;
   update(camera: THREE.PerspectiveCamera, now?: number): void;

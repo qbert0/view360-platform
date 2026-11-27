@@ -510,15 +510,6 @@ function setCurrentPanoramaRotation(degrees: number) {
   markDirty();
 }
 
-function setCurrentPanoramaRoll(degrees: number) {
-  if (!currentScene.value || !Number.isFinite(degrees)) return;
-  // Clamp to ±45° — beyond that the photo is beyond reasonable correction
-  const clamped = Math.max(-45, Math.min(45, degrees));
-  currentScene.value.panoramaRoll = clamped * DEG_TO_RAD;
-  setRoll(currentScene.value.panoramaRoll);
-  markDirty();
-}
-
 watch(mapActiveFloorId, () => nextTick(() => drawMapEditor()));
 
 const selectedHotspotId = ref<string | null>(null);
@@ -877,9 +868,30 @@ const {
   setBrightness,
   setHighlightCompression,
   setPanoramaRotation,
-  setRoll,
+  beginViewTilt,
   setInteractionMode,
 } = useDesignerEngine();
+
+const tiltDegrees = ref(0);
+let tiltGesture: ReturnType<typeof beginViewTilt>;
+
+function finishTilt() {
+  tiltGesture = undefined;
+  tiltDegrees.value = 0;
+}
+
+function previewTilt(event: Event) {
+  const scene = currentScene.value;
+  if (!scene) return;
+  const degrees = (event.target as HTMLInputElement).valueAsNumber;
+  tiltGesture ??= beginViewTilt(scene);
+  if (Number.isFinite(degrees) && tiltGesture?.(degrees * DEG_TO_RAD)) {
+    tiltDegrees.value = degrees;
+    markDirty();
+  }
+}
+
+watch([currentScene, editorDevice, engineLoading], finishTilt, { flush: 'sync' });
 
 function sceneForEditor(scene: TourScene): TourScene {
   const mobileDevice = editorDevice.value === 'mobile';
@@ -2166,37 +2178,26 @@ onMounted(() => {
             <div class="hint-text">Chỉ nén vùng trời và nguồn sáng gắt; không thay đổi file ảnh gốc.</div>
           </div>
 
-          <div class="insp-section" v-if="currentScene">
-            <div class="insp-section-title">Chỉnh nghiêng panorama (Roll)</div>
+          <details v-if="currentScene" class="insp-section" @toggle="finishTilt">
+            <summary class="insp-section-title">Chỉnh nghiêng theo hướng nhìn</summary>
             <div class="brightness-control">
               <input
                 type="range"
-                min="-45"
-                max="45"
-                step="0.5"
-                :value="(currentScene.panoramaRoll ?? 0) * RAD_TO_DEG"
-                @input="setCurrentPanoramaRoll(Number(($event.target as HTMLInputElement).value))"
-              >
-              <output>{{ ((currentScene.panoramaRoll ?? 0) * RAD_TO_DEG).toFixed(1) }}°</output>
-            </div>
-            <div class="field mt-2">
-              <label>Góc nghiêng chính xác</label>
-              <input
-                type="number"
+                aria-label="Nghiêng trái hoặc phải theo hướng đang nhìn"
                 min="-45"
                 max="45"
                 step="0.1"
-                :value="((currentScene.panoramaRoll ?? 0) * RAD_TO_DEG).toFixed(1)"
-                @change="setCurrentPanoramaRoll(Number(($event.target as HTMLInputElement).value))"
+                :disabled="engineLoading"
+                :value="tiltDegrees"
+                @input="previewTilt"
+                @change="finishTilt"
+                @pointercancel="finishTilt"
+                @blur="finishTilt"
               >
+              <output>{{ tiltDegrees.toFixed(1) }}°</output>
             </div>
-            <div class="brightness-presets">
-              <button type="button" @click="setCurrentPanoramaRoll(-5)">-5°</button>
-              <button type="button" @click="setCurrentPanoramaRoll(0)">Đặt lại</button>
-              <button type="button" @click="setCurrentPanoramaRoll(5)">+5°</button>
-            </div>
-            <div class="hint-text">Dùng để chỉnh ảnh 360° bị nghiêng. Xoay theo trục nhìn (Z) để nắn thẳng đường chân trời.</div>
-          </div>
+            <div class="hint-text">Nhìn về phía cần cân, rồi kéo trái hoặc phải. Thả thanh để giữ góc vừa chỉnh và tiếp tục ở hướng khác.</div>
+          </details>
 
           <div class="insp-section">
             <div class="insp-section-title">Vị trí trong tour</div>
